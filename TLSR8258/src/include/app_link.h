@@ -30,6 +30,7 @@ uint8_t App_Link_SendSchedule(uint8_t day);
 uint16_t App_Link_Ca51f2Ver(void);
 /* 1 once the CA51F2 has answered our Info request.                            */
 uint8_t App_Link_Ca51f2Alive(void);
+const char *App_Link_Ca51f2Model(void);
 /* Ask the CA51F2 to start the OTA data phase (bin_size u32 BE + ver u16 BE).   */
 void App_Link_SendOtaStart(uint32_t size, uint16_t ver);
 uint8_t App_Link_AllocSeq(void);

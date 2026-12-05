@@ -2,6 +2,13 @@
 
 uint8_t str_time[32] = {0};
 
+/* Cache of the last network time we managed to fetch (ZCL epoch). The alarm
+   log timestamps read this instead of querying the coordinator: an alarm has
+   to be timestamped even when the coordinator is unreachable, and the device
+   has no independent time source. */
+static uint32_t app_time_utc;       /* ZCL epoch, valid only when fetched      */
+static uint8_t  app_time_valid;     /* 1 once the coordinator has answered     */
+
 void app_time_request(void) {
 
     if(zb_isDeviceJoinedNwk()) {
@@ -31,6 +38,9 @@ void app_time_request(void) {
 
 void app_time_apply(uint32_t utc, uint32_t local) {
 
+    app_time_utc   = utc;
+    app_time_valid = 1;
+
     APP_DEBUG(DEBUG_TIME_EN, "UTC time  : %d\r\n", (utc+UNIX_TIME_CONST));
     APP_DEBUG(DEBUG_TIME_EN, "Local time: %d\r\n", (local+UNIX_TIME_CONST));
 
@@ -41,5 +51,20 @@ void app_time_apply(uint32_t utc, uint32_t local) {
 
     zcl_setAttrVal(APP_ENDPOINT1, ZCL_CLUSTER_GEN_TIME, ZCL_ATTRID_TIME, (uint8_t*)&utc);
     zcl_setAttrVal(APP_ENDPOINT1, ZCL_CLUSTER_GEN_TIME, ZCL_ATTRID_LOCAL_TIME, (uint8_t*)&local);
+}
+
+/*********************************************************************
+ * @fn      app_time_unix_now
+ *
+ * @brief   Unix seconds of the last network time we managed to fetch.
+ *          The coordinator is NOT queried here: an alarm has to be
+ *          timestamped even when it is unreachable, so this is a cache -
+ *          0 until the first successful read, and at most one CA51F2
+ *          request period stale afterwards.
+ *
+ * @return  Unix seconds, or 0 when the time was never fetched
+ */
+uint32_t app_time_unix_now(void) {
+    return app_time_valid ? (app_time_utc + UNIX_TIME_CONST) : 0;
 }
 

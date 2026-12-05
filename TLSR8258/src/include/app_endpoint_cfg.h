@@ -159,4 +159,7 @@ extern zcl_humidityAttr_t g_zcl_humidityAttrs;
 nv_sts_t thermostat_settings_save();
 nv_sts_t thermostat_settings_restore();
 
+/* Replace Basic.modelId with the CA51F2 model name from the link handshake.   */
+uint8_t App_Ep_SetModelId(const char *model);
+
 #endif /* TLSR8258_SRC_INCLUDE_APP_ENDPOINT_CFG_H_ */
