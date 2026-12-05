@@ -30,6 +30,7 @@
 #include "zcl_include.h"
 
 #include "app_main.h"
+#include "app_fault.h"
 
 
 /**********************************************************************
@@ -1216,6 +1217,35 @@ status_t app_displayLevelCb(zclIncomingAddrInfo_t *pAddrInfo, u8 cmdId, void *cm
 status_t app_humidityCb(zclIncomingAddrInfo_t *pAddrInfo, uint8_t cmdId, void *cmdPayload) {
 
 //    printf("app_humidityCb. cmd: 0x%x\r\n", cmdId);
+
+    return ZCL_STA_SUCCESS;
+}
+
+/*********************************************************************
+ * @fn      app_alarmCb
+ *
+ * @brief   Alarms cluster client commands. The CA51F2 owns the active fault
+ *          state, so ResetAlarm/ResetAllAlarms (both mandatory) only drop the
+ *          log record: while the measured condition is still present
+ *          alarm_ensure_mask() re-adds it and sends a fresh Alarm - exactly
+ *          what the specification requires of a condition that "was in fact
+ *          still active". GetAlarm (optional) is declined inside zcl_alarm.c.
+ *
+ * @param   pAddrInfo - source of the command
+ * @param   cmdId     - ZCL_CMD_ALARM_RESET_ALARM / ZCL_CMD_ALARM_RESET_ALL
+ * @param   cmdPayload- parsed command payload
+ *
+ * @return  ZCL_STA_SUCCESS
+ */
+status_t app_alarmCb(zclIncomingAddrInfo_t *pAddrInfo, uint8_t cmdId, void *cmdPayload) {
+    if (cmdId == ZCL_CMD_ALARM_RESET_ALARM && cmdPayload) {
+        resetAlarm_t *r = (resetAlarm_t *)cmdPayload;
+
+        App_Fault_ResetAlarm(pAddrInfo->dstEp, r->alarmCode, r->clusterId);
+    }
+    else if (cmdId == ZCL_CMD_ALARM_RESET_ALL) {
+        App_Fault_ResetAll(pAddrInfo->dstEp);
+    }
 
     return ZCL_STA_SUCCESS;
 }

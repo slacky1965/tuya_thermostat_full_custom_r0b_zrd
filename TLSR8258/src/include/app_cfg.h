@@ -205,6 +205,8 @@ extern "C" {
 #define ZCL_THERMOSTAT_UI_CFG_SUPPORT               ON
 #define ZCL_FANCONTROL_SUPPORT                      OFF
 #define ZCL_TIME_SUPPORT                            ON
+#define ZCL_ALARMS_SUPPORT                          ON
+#define ZCL_ATTR_ALARM_COUNT_ENABLE                 1
 #if TOUCHLINK_SUPPORT
 #define ZCL_ZLL_COMMISSIONING_SUPPORT               ON
 #endif

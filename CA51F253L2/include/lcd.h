@@ -108,5 +108,6 @@ void Lcd_Temp(int value_c100);                  /* two big digits + dot + degC (
 void Lcd_MenuValue(int16_t value_c100);         /* value in the big digits, no unit        */
 void Lcd_Temp_Blank(void);                      /* blank the big digits                    */
 void Lcd_TempErr(void);                         /* "Er" in the big digits (+ flush)        */
+void Lcd_ErrorCode(uint8_t err);                /* "E" + digit in the big digits (+ flush) */
 
 #endif

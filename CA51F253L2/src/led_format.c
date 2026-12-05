@@ -38,33 +38,41 @@ void Led_FormatC100(int16_t value_c100, led_value_parts_t xdata *parts) {
 	else                                     parts->range = LED_RANGE_IN;
 }
 
+/********************************************************************************/
+/* @fn      Led_SnapStep
+ *
+ * @brief   Distance from v to the next grid point in the requested direction.
+ *
+ *          Computed from the remainder only. C divides toward zero, so
+ *          q = v / grid is |v| / grid with the sign restored, and the step is
+ *          either r or grid - r with r = |v| % grid:
+ *            up,   on grid -> +grid;  v > 0 -> +(grid - r);  v < 0 -> +r
+ *            down, on grid -> -grid;  v > 0 -> -r;           v < 0 -> -(grid - r)
+ *
+ *          A signed 16-bit divide with a variable divisor would link the
+ *          ~180 byte signed-divide helper for this single call site, and the
+ *          multiply in q * grid is not needed either (ROM is scarce).
+ *          Callers pass a positive grid (5 or 50).
+ *
+ * @param   v    - current value (calibration x10, hysteresis x10, setpoint)
+ * @param   up   - 1 = next point above, 0 = next point below
+ * @param   grid - positive step of the grid
+ *
+ * @return  signed step to add to v
+ */
 int16_t Led_SnapStep(int16_t v, uint8_t up, int16_t grid) {
-	int16_t q;
-	int16_t g;
+	uint16_t av;
+	uint16_t r;
 
-	q = (int16_t)(v / grid);
+	av = (v < 0) ? (uint16_t)(0u - (uint16_t)v) : (uint16_t)v;
+	r = (uint16_t)(av % (uint16_t)grid);
+
 	if(up) {
-		if((int16_t)(q * grid) == v) {
-			g = (int16_t)(v + grid);            /* on the grid: move one step    */
-		}
-		else if(v > 0) {
-			g = (int16_t)((q + 1) * grid);      /* positive: ceil to the grid    */
-		}
-		else {
-			g = (int16_t)(q * grid);            /* negative: trunc already rounds */
-			                                    /* toward +inf for ceil           */
-		}
+		if(r == 0)     return grid;                 /* on the grid: move one step */
+		else if(v > 0) return (int16_t)(grid - r);  /* positive: ceil to the grid */
+		else           return (int16_t)r;           /* negative: trunc rounds up  */
 	}
-	else {
-		if((int16_t)(q * grid) == v) {
-			g = (int16_t)(v - grid);            /* on the grid: move one step    */
-		}
-		else if(v > 0) {
-			g = (int16_t)(q * grid);            /* positive: floor               */
-		}
-		else {
-			g = (int16_t)((q - 1) * grid);      /* negative: floor below          */
-		}
-	}
-	return (int16_t)(g - v);
+	if(r == 0)         return (int16_t)(0 - grid);  /* on the grid: move one step */
+	else if(v > 0)     return (int16_t)(0u - (uint16_t)r); /* positive: floor     */
+	else               return (int16_t)((int16_t)r - grid); /* negative: floor    */
 }

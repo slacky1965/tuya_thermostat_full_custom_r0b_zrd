@@ -75,6 +75,13 @@
 #define	ZCL_SCENE_TABLE_NUM						8
 
 /**
+ *  @brief  ZCL: Alarms cluster active-entry table (app_fault.c / zcl_alarm.c).
+ *          Ten vendor codes can be active at once (E1..E6 + four range bits),
+ *          so twelve leaves one spare.
+ */
+#define ZCL_ALARM_TABLE_NUM						12
+
+/**
  *  @brief  APS: MAX number of groups size in the group table
  *          In each group entry, there is 8 endpoints existed.
  */

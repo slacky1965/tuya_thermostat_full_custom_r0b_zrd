@@ -45,8 +45,8 @@ uint32_t Mdu_Mul16(uint16_t a, uint16_t b) {
 /****************************************************************************/
 uint8_t Mdu_DivMod32(uint32_t n, uint32_t d, uint32_t xdata *q, uint32_t xdata *r) {
 	uint8_t i, s_idx;
-	uint32_t qv = 0;
-	uint32_t rv = 0;
+	uint8_t xdata *qb = (uint8_t xdata *)q;
+	uint8_t xdata *rb = (uint8_t xdata *)r;
 
 	*q = 0;
 	*r = 0;
@@ -71,17 +71,18 @@ uint8_t Mdu_DivMod32(uint32_t n, uint32_t d, uint32_t xdata *q, uint32_t xdata *
 			return 0;
 		}
 	}
-	INDEX = 0; qv  = (uint32_t)MDUDAT << 24;  /* quotient  MSB..LSB       */
-	INDEX = 1; qv |= (uint32_t)MDUDAT << 16;
-	INDEX = 2; qv |= (uint32_t)MDUDAT << 8;
-	INDEX = 3; qv |= (uint8_t)MDUDAT;
-	INDEX = 4; rv  = (uint32_t)MDUDAT << 24;  /* remainder MSB..LSB       */
-	INDEX = 5; rv |= (uint32_t)MDUDAT << 16;
-	INDEX = 6; rv |= (uint32_t)MDUDAT << 8;
-	INDEX = 7; rv |= (uint8_t)MDUDAT;
+	/* Bytes are stored MSB-first in the unit but little-endian in memory, so     */
+	/* each result byte lands at a fixed index of the target - no 32-bit shifts   */
+	/* and no temporary accumulators.                                             */
+	INDEX = 0; qb[3] = MDUDAT;                /* quotient  MSB..LSB       */
+	INDEX = 1; qb[2] = MDUDAT;
+	INDEX = 2; qb[1] = MDUDAT;
+	INDEX = 3; qb[0] = MDUDAT;
+	INDEX = 4; rb[3] = MDUDAT;                /* remainder MSB..LSB       */
+	INDEX = 5; rb[2] = MDUDAT;
+	INDEX = 6; rb[1] = MDUDAT;
+	INDEX = 7; rb[0] = MDUDAT;
 	INDEX = s_idx;
 
-	*q = qv;
-	*r = rv;
 	return 1;
 }

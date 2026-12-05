@@ -25,6 +25,7 @@
 #include "include/modes.h"                   /* Sched_DaySort + sched_send_mask (h_sched) */
 #include "include/buttons.h"
 #include "include/led.h"
+#include "include/fault.h"
 #include "include/ota.h"
 //#include <string.h>
 /*******************************************************************************/
@@ -416,6 +417,9 @@ static void h_info(link_ctx_t xdata *cx) {
 		/* requests the whole configuration (LNK_CMD_STATE_ALL). Re-prime the */
 		/* state sentinels so the next Link_UpdateStates just records them.   */
 		lnk_txq_post(LNK_CMD_NET_STATUS, UART_F_ACK, 0, 0, 0, LNK_INFO_NET_DELAY);
+		/* The peer has just (re)started or re-handshaked: it holds no error   */
+		/* mask, so arm the one-shot resync (sent from the 1 s tick).          */
+		Fault_RequestReport();
 		return;
 	}
 	/* Report/Reply carrying the peer identity: informational only            */
@@ -798,6 +802,13 @@ void Link_OnFrame(const uart_frame_t xdata *f) {
 					lnk_txq[i].tries = LNK_TXQ_TRIES;
 					break;
 				}
+				if(cmd == LNK_CMD_FAULT && fstat != LNK_ST_OK) {
+					/* The mask is state, not an event: a rejected frame (e.g.  */
+					/* a peer that does not know the command yet) must not be    */
+					/* dropped - keep it for the slow cycle instead.             */
+					lnk_txq[i].tries = LNK_TXQ_TRIES;
+					break;
+				}
 				if(cmd == LNK_CMD_NET_STATUS &&
 				   fstat == LNK_ST_OK && flen == 1) {
 					link_net_apply(f->payload[0]);
@@ -1059,6 +1070,17 @@ uint8_t Link_SendU8(uint8_t cmd, uint8_t type, uint8_t v) {
 	accepted = lnk_txq_post(cmd, UART_F_ACK | UART_F_CMD, type, 1, &tmp, 0);
 	if(!accepted) link_settings_retry = 0;
 	return accepted;
+}
+
+/********************************************************************************/
+/* Send a u16 state value (big-endian) through the reliable queue. The fault    */
+/* mask is state, not an event, so a full queue must not drop it silently: the  */
+/* caller keeps the "changed" flag armed and retries on the next tick.          */
+/********************************************************************************/
+uint8_t Link_SendU16(uint8_t cmd, uint16_t v) {
+	link_tx[0] = (uint8_t)(v >> 8);
+	link_tx[1] = (uint8_t)v;
+	return lnk_txq_post(cmd, UART_F_ACK | UART_F_CMD, LNK_T_U16, 2, link_tx, 0);
 }
 
 static void lnk_schedule_pack(uint8_t day) {

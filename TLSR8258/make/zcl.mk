@@ -15,6 +15,9 @@ OUT_DIR += \
 /zigbee/zcl/closures \
 
 #$(OUT_PATH)/zigbee/zcl/zcl_reporting.o \
+# Alarms cluster: the SDK zcl_alarm*.o objects are NOT built here. The SDK file
+# does not compile under ZCL_ALARMS (see project.mk), the app-local copy lives
+# in src/zcl/zcl_alarm.c and is added by project.mk.
  
 OBJS += \
 $(OUT_PATH)/zigbee/zcl/zcl.o \
@@ -45,8 +48,6 @@ $(OUT_PATH)/zigbee/zcl/measument_sensing/zcl_temperature_measurement_attr.o \
 $(OUT_PATH)/zigbee/zcl/light_color_control/zcl_light_colorCtrl.o \
 $(OUT_PATH)/zigbee/zcl/light_color_control/zcl_light_colorCtrl_attr.o \
 $(OUT_PATH)/zigbee/zcl/hvac/zcl_thermostat.o \
-$(OUT_PATH)/zigbee/zcl/general/zcl_alarm.o \
-$(OUT_PATH)/zigbee/zcl/general/zcl_alarm_attr.o \
 $(OUT_PATH)/zigbee/zcl/general/zcl_basic.o \
 $(OUT_PATH)/zigbee/zcl/general/zcl_basic_attr.o \
 $(OUT_PATH)/zigbee/zcl/general/zcl_binary_input.o \

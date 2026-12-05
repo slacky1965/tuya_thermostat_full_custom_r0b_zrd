@@ -14,5 +14,6 @@ typedef struct {
 
 void app_time_request(void);
 void app_time_apply(uint32_t utc, uint32_t local);
+uint32_t app_time_unix_now(void);
 
 #endif /* TLSR8258_SRC_INCLUDE_APP_TIME_H_ */
