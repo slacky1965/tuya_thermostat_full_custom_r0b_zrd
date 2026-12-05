@@ -106,27 +106,15 @@ static void Menu_Load(void) {
 /* lock, sensor) keep the table step for every event.                            */
 void Menu_Step(uint8_t up, uint8_t ev) {
 	const menu_item_t code *item = &menu_items[menu_idx];
-	int16_t step;
 
-	if(item->kind == MENU_KIND_TEMP10 || item->kind == MENU_KIND_DEADBAND ||
-	   item->kind == MENU_KIND_LIMIT) {
-		int16_t grid = item->step;
-		int16_t click = (item->kind == MENU_KIND_LIMIT) ? 10 : 1;
+	/* Uniform step for every event (r02 does exactly this): the value items    */
+	/* carry item->step = 0.5 degC and the digit items 1. The r0b glass has no  */
+	/* fractional digit - only the fixed ".5" electrode - so a 0.1 click would   */
+	/* be invisible here too; r02 has no 0.1 step at all. A network-provided     */
+	/* value may still arrive with a 0.1 tail, but local stepping never adds one. */
+	(void)ev;
 
-		if(ev == BTN_EVT_HOLD_REPEAT) {
-			step = up ? grid : (int16_t)(-grid);
-		}
-		else if(ev == BTN_EVT_HOLD) {
-			step = Led_SnapStep(menu_val, up, grid);
-		}
-		else {
-			step = up ? click : (int16_t)(-click);
-		}
-	}
-	else {
-		step = up ? item->step : (int16_t)(-item->step);
-	}
-	menu_val += step;
+	menu_val += up ? item->step : (int16_t)(-item->step);
 	if(menu_val < item->min) menu_val = item->min;
 	if(menu_val > item->max) menu_val = item->max;
 }
@@ -186,7 +174,12 @@ void Menu_Draw(void) {
 	uint8_t n = (uint8_t)(menu_idx + 1);
 	uint8_t kind = menu_items[menu_idx].kind;
 
-	Lcd_Clear();
+	/* Buffer clear only: the final Flush paints the frame in one go -         */
+	/* Lcd_Clear would flush a blank frame first and the panel, scanned       */
+	/* continuously, would show it for the whole repaint (visible flicker on   */
+	/* every value change, worst case - a series of blank frames while the     */
+	/* key repeat redraws ~16 times a second).                                */
+	Lcd_ClearBuf();
 	Lcd_DigitIdx(6, (uint8_t)(n / 10));    /* item number in the minutes digits */
 	Lcd_DigitIdx(7, (uint8_t)(n % 10));
 	/* Owner spec: SET is lit for the whole menu session; the degC unit is     */

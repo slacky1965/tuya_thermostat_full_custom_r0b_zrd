@@ -496,20 +496,22 @@ void BTN_Scan(void) {
 			{
 				uint8_t swallow = 0;
 
-				/* A chord-partner still touching makes this release the tail of  */
-				/* a chord attempt, not a lone tap - swallow the edge. The check   */
-				/* uses cnt>0 too, so a partner still in debounce (chord2_on not   */
-				/* set yet) is covered: otherwise a staggered Power+Menu press     */
-				/* leaks the MENU CLICK into the FIFO queue ahead of the chord     */
-				/* event, and the drain toggles manual/schedule first. The same    */
-				/* guard applies to the UP+DOWN lock pair (a lone UP tap while     */
-				/* DOWN is touched must not move the setpoint).                    */
-				if(i == BTN_CHORD_A || i == BTN_CHORD_B) {
-					uint8_t p = (i == BTN_CHORD_A) ? (uint8_t)BTN_CHORD_B
-					                               : (uint8_t)BTN_CHORD_A;
-					swallow = (uint8_t)(pdown[p] || cnt[p] > 0);
-				}
-				else if(i == BTN_CHORD2_A || i == BTN_CHORD2_B) {
+				/* Staggered POWER+MENU: a partner still inside its debounce makes */
+				/* this release the tail of a chord attempt, not a lone tap -       */
+				/* swallow the edge so the MENU click cannot leak into the FIFO     */
+				/* ahead of the chord event (the menu-mode toggle leak of 2026-11). */
+
+				/* The same rule is deliberately NOT applied to the UP+DOWN pair:   */
+				/* cnt[] only decays BELOW hyst/2 and freezes inside the band       */
+				/* [hyst/2, hyst), so a brief crosstalk transient from the neighbour */
+				/* arrow lifted cnt[partner] above zero for the whole press - while */
+				/* staying under TK_CONF, so the lock chord never armed. Result: the */
+				/* press latched and HOLD worked, but every CLICK was eaten here and  */
+				/* the arrows looked dead on quick taps. A genuinely pressed partner */
+				/* latches (pdown = 1) and that case belongs to the chord machine     */
+				/* above, which owns the pair from the moment both keys are down      */
+				/* until both are up.                                                */
+				if(i == BTN_CHORD2_A || i == BTN_CHORD2_B) {
 					uint8_t p = (i == BTN_CHORD2_A) ? (uint8_t)BTN_CHORD2_B
 					                               : (uint8_t)BTN_CHORD2_A;
 					swallow = (uint8_t)(pdown[p] || cnt[p] > 0);
