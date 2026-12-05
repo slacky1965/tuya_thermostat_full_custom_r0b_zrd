@@ -79,6 +79,7 @@
                                         /*   the peer to run a fresh Info        */
 #define LNK_CMD_FACTORY_RESET    0x27   /* action: restore defaults              */
 #define LNK_CMD_STATE_ALL        0x28   /* action: report the whole state        */
+#define LNK_CMD_FAULT            0x29   /* u16 BE fault_mask (CA51 -> ZT3L)      */
 #define LNK_CMD_OTA_START        0xC0   /* RAW(6): bin_size u32 BE + ver u16 BE  */
 #define LNK_CMD_DEBUG_LOG        0xE0   /* Report, RAW(1..64): CA51F2 debug log   */
                                         /*   line, fire-and-forget (no reply)     */
@@ -178,7 +179,7 @@
 #define LNK_INFO_VER_APP         1                                     /* firmware version, u16 big-endian   */
 #define LNK_INFO_CHIPID          3                                     /* hardware chip ID, u16 big-endian   */
 #define LNK_INFO_MODEL           5                                     /* model string, no terminator        */
-#define LNK_INFO_MODEL_MAX       16                                    /* max model string bytes             */
-#define LNK_INFO_MAX_LEN        (LNK_INFO_MODEL + LNK_INFO_MODEL_MAX)  /* 21                                 */
+#define LNK_INFO_MODEL_MAX       23                                    /* max model string bytes (ZCL modelId) */
+#define LNK_INFO_MAX_LEN        (LNK_INFO_MODEL + LNK_INFO_MODEL_MAX)  /* 28                                   */
 /*************************************************************************************************************/
 #endif
