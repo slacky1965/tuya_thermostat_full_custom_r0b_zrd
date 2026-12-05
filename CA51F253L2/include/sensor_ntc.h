@@ -30,7 +30,19 @@
 
 #define TEMP_ERR       0x7FFF        /* sentinel: code outside the table */
 
+/* Sensor health. The caller needs to know WHY there is no value (open, short, */
+/* ADC timeout): each reason has its own error code on screen and its own bit  */
+/* in the alarm mask. Returned BY VALUE - an out-parameter was silently lost   */
+/* on this compiler (clang mcs51) and turned an open probe into a timeout.     */
+typedef enum {
+	TEMP_ST_OK = 0,
+	TEMP_ST_TIMEOUT,
+	TEMP_ST_SHORT,
+	TEMP_ST_OPEN
+} temp_status_t;
+
 void     Temp_Init(void);               /* P40F/P41F analog inputs, ADC config    */
+temp_status_t Temp_ReadC100Status(uint8_t sensor, int16_t xdata *value_c100);
 uint8_t Temp_ReadC100Checked(uint8_t sensor, int16_t xdata *value_c100);
 int16_t  Temp_ReadC100(uint8_t sensor); /* 0.01 deg C (ZCL int16s), or TEMP_ERR       */
 

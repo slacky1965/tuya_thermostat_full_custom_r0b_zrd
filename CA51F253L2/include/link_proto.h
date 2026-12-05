@@ -77,6 +77,7 @@ uint8_t Link_TakeSettingChanged(uint8_t xdata *cmd);
 uint8_t Link_SendFactoryReset(void);
 /* Send a changed setting to the peer reliably (ACK/retry).                    */
 uint8_t Link_SendI16(uint8_t cmd, int16_t v);
+uint8_t Link_SendU16(uint8_t cmd, uint16_t v);
 uint8_t Link_SendU8(uint8_t cmd, uint8_t type, uint8_t v);
 /* Send one weekday's schedule (day 0..6 = Mon..Sun) reliably.                 */
 uint8_t Link_SendSchedule(uint8_t day);

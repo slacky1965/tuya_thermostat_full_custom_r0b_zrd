@@ -430,16 +430,11 @@ static void lcd_draw_value(int16_t value_c100, uint8_t menu) {
 		Lcd_DigitIdx(LCD_DIG_U, parts.units);
 		av = (uint16_t)(value_c100 < 0 ? -value_c100 : value_c100);
 		av = (av % 100) / 10;            /* tenths                                */
-		/* The fraction follows the value, not the caller: a dot + the small      */
-		/* tenths digit whenever tenths are present - menu tenths values          */
-		/* (calibration, hysteresis, min/max limits) show them like the           */
-		/* temperature does, an x.0 value shows just the big digits, and a        */
-		/* whole-percent value (humidity, zero tail) never shows a fraction.      */
-		Lcd_HalfDot(av ? 1 : 0);
-		if(av) {
-			/* Lcd_DigitSmall takes a 7-seg PATTERN, not a digit value           */
-			Lcd_DigitSmall(lcd_seg7[av]);
-		}
+		/* The r0b glass has no fractional digit - one fixed ".5" electrode     */
+		/* (cell5/row1) - so the fraction is TRUNCATED to a half, exactly like   */
+		/* r02's parts.half rule: 23.7 -> "23.5", 23.4 -> "23". Lighting the     */
+		/* electrode for any tenths would draw a false ".5" (it cannot show 4).  */
+		Lcd_HalfDot(av >= 5);
 	}
 	if(!menu) {
 		Lcd_SymSet(SYM_DEGC, 1);        /* MenuValue callers light it themselves */
@@ -460,12 +455,38 @@ void Lcd_Temp_Blank(void) {
 	Lcd_DigitBig(1, 0);
 }
 
+/* Common tail of the two error views: the value view is replaced, so the */
+/* tenths dot and digit are dropped, and the single Flush paints the frame    */
+/* once (a flush per call site would duplicate ~20 bytes of the same three    */
+/* calls).                                                                   */
+static void lcd_error_tail(void) {
+	Lcd_HalfDot(0);                      /* no stale dot                        */
+	Lcd_DigitSmall(0);                   /* no stale tenths digit              */
+	Lcd_Flush();
+}
+
 /* Draw "Er" in the big temperature digits (sensor error / no reading).        */
 void Lcd_TempErr(void) {
 	Lcd_Letters(CH_E, CH_R);
 	Lcd_SymSet(SYM_DEGC, 1);             /* the unit must show even on a cold   */
 	                                     /* buffer, not only survive a warm one */
-	Lcd_HalfDot(0);                      /* no stale dot                        */
-	Lcd_DigitSmall(0);                   /* no stale tenths digit              */
-	Lcd_Flush();
+	lcd_error_tail();
+}
+
+/********************************************************************************
+ * @fn      Lcd_ErrorCode
+ *
+ * @brief   Draw a sensor error code ("E" + digit) in the big digits. The value
+ *          view is replaced, so the unit goes with it - an "E3" with a lit °C
+ *          would read as a number.
+ *
+ * @param   err - 1..6 (E1..E6); values above 9 blank the digit
+ *
+ * @return  None
+ */
+void Lcd_ErrorCode(uint8_t err) {
+	Lcd_CharIdx(LCD_DIG_T, CH_E);
+	Lcd_DigitIdx(LCD_DIG_U, err);        /* >9 = blank, see Lcd_DigitIdx         */
+	Lcd_SymSet(SYM_DEGC, 0);
+	lcd_error_tail();
 }

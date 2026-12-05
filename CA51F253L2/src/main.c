@@ -21,6 +21,7 @@
 #include "include/hw_test.h"
 #include "include/sensor_ntc.h"
 #include "include/temp_pipeline.h"
+#include "include/fault.h"
 #include "include/relay.h"
 #include "include/rtc.h"
 #include "include/settings.h"
@@ -364,20 +365,97 @@ static void Sched_Set_Leave(void) {
 }
 
 /**********************************************************************************************************************/
+/* Remaining settle seconds per probe (see Temp_UpdateFaultPipeline).                 */
+static uint8_t xdata temp_settle[TEMP_PIPELINE_N];
+
+/********************************************************************************
+ * @fn      Temp_UpdateFaultPipeline
+ *
+ * @brief   Turn one probe verdict into the fault mask and the temperature
+ *          pipeline.
+ *
+ *          A failing read is committed AT ONCE: the mask gets its E-code and
+ *          the pipeline goes invalid, so the relay stops trusting the probe
+ *          immediately (it never keeps heating on a dead sensor).
+ *
+ *          A returning probe is ignored for TEMP_SETTLE_SECS seconds: while an
+ *          open/short input recovers, the capacitor recharges through the valid
+ *          range and would present a drifting temperature (false high/low, relay
+ *          chatter). Any repeat failure restarts the countdown.
+ *
+ *          The TEMP_ERR sentinel must be recognised BEFORE the calibration is
+ *          added - 0x7FFF + offset overflows int16 and would look like a real
+ *          extreme temperature instead of "no value".
+ *
+ * @param   sensor          - TEMP_INTERNAL / TEMP_EXTERNAL
+ * @param   c100            - measured temperature, 0.01 degC (or TEMP_ERR)
+ * @param   st              - status from Temp_ReadC100Status()
+ * @param   valid           - 1 = the reading may be used
+ * @param   calibration_x10 - per-probe offset, 0.1 degC units
+ *
+ * @return  None
+ */
+static void Temp_UpdateFaultPipeline(uint8_t sensor, int16_t c100,
+                                     temp_status_t st, uint8_t valid,
+                                     int8_t calibration_x10) {
+	uint8_t settle;
+
+	/* The array index is the probe id: bound it before the first touch. The
+	   caller passes constants today, but a future call with temp_src (0/1/2)
+	   would read AND write past the two-element array in xdata - silent memory
+	   corruption, not a wrong bit.                                          */
+	if(sensor >= TEMP_PIPELINE_N) {
+		return;
+	}
+	settle = temp_settle[sensor];
+
+	if(st == TEMP_ST_OK && c100 == TEMP_ERR) {
+		st = TEMP_ST_TIMEOUT;
+	}
+
+	if(st != TEMP_ST_OK || !valid) {
+		temp_settle[sensor] = TEMP_SETTLE_SECS;
+		/* 0, not the measurement: a non-OK status carries no temperature, and
+		   TEMP_ERR + calibration overflows int16 (the sentinel is classified
+		   above, but this keeps the promise for any caller).                */
+		Fault_UpdateSensor(sensor, st, 0);
+		Temp_Pipeline_Update(sensor, c100, 0, calibration_x10);
+		return;
+	}
+
+	if(settle) {
+		settle--;
+		temp_settle[sensor] = settle;
+		if(settle) {
+			return;                 /* hold the last committed verdict */
+		}
+	}
+
+	Fault_UpdateSensor(sensor, st,
+	                   (int16_t)(c100 + (int16_t)calibration_x10 * 10));
+	Temp_Pipeline_Update(sensor, c100, valid, calibration_x10);
+}
+/**********************************************************************************************************************/
 /* One synchronous probe pass shared by the boot path and the 1 s tick: read both probes and feed the temperature     */
 /* pipeline (per-sensor calibration applied). main() runs it BEFORE the first paint, so the restored ON screen never  */
 /* shows "Er" while the pipeline is still empty (the first 1 s tick would arrive a second later); the tick calls it   */
 /* every second, keeping a single place where the probes are read.                                                    */
 static void Temp_MeasureProbes(void) {
+	temp_status_t st;
 	uint8_t v;
 	XDATA_TMP(int16_t, c100);
 
-	v = Temp_ReadC100Checked(TEMP_EXTERNAL, &c100);
-	Temp_Pipeline_Update(TEMP_EXTERNAL, c100, v,
-	                     settings.outTemperatureCalibration);
-	v = Temp_ReadC100Checked(TEMP_INTERNAL, &c100);
-	Temp_Pipeline_Update(TEMP_INTERNAL, c100, v,
-	                     settings.localTemperatureCalibration);
+	st = Temp_ReadC100Status(TEMP_EXTERNAL, &c100);
+	/* The reader writes TEMP_ERR itself and every TEMP_ST_OK path assigns a
+	   value, so OK already means "there is a number": the sentinel test would
+	   only duplicate the one inside Temp_UpdateFaultPipeline().            */
+	v = (uint8_t)(st == TEMP_ST_OK);
+	Temp_UpdateFaultPipeline(TEMP_EXTERNAL, c100, st, v,
+	                         settings.outTemperatureCalibration);
+	st = Temp_ReadC100Status(TEMP_INTERNAL, &c100);
+	v = (uint8_t)(st == TEMP_ST_OK);
+	Temp_UpdateFaultPipeline(TEMP_INTERNAL, c100, st, v,
+	                         settings.localTemperatureCalibration);
 }
 
 /**********************************************************************************************************************/
@@ -387,6 +465,7 @@ void main(void) {
 	b = BTN_MENU;
 	xdata_clear();                      /* xdata is not cleared on reset          */
 	Temp_Pipeline_Init();
+	Fault_Init();                       /* empty mask, one-shot resync armed      */
 
 	Sys_Clk_Set_IRCH();
 
@@ -646,21 +725,12 @@ if(!Ota_IsPending()) Temp_ErPoll();
 						else   { if(sched_m > 0) sched_m--; }
 					}
 					else {
-						/* same dual step as the setpoint (owner spec: "везде,    */
-						/* где регулируется температура")                          */
-						int16_t step;
-						int16_t v;
-
-						if(ev == BTN_EVT_HOLD_REPEAT) {
-							step = up ? 50 : -50;
-						}
-						else if(ev == BTN_EVT_HOLD) {
-							step = Led_SnapStep(sched_temp, up, 50);
-						}
-						else {
-							step = up ? 10 : -10;
-						}
-						v = sched_temp + step;
+						/* Uniform 0.5 degC step for every event (r02 does the    */
+						/* same): the r0b glass has no fractional digit - only the */
+						/* fixed ".5" electrode - so a 0.1 click would be invisible */
+						/* here as well.                                           */
+						int16_t step = up ? 50 : -50;
+						int16_t v = sched_temp + step;
 						if(v < settings.minHeatSetpointLimit) v = settings.minHeatSetpointLimit;
 						if(v > settings.maxHeatSetpointLimit) v = settings.maxHeatSetpointLimit;
 						sched_temp = v;
@@ -753,22 +823,14 @@ if(!Ota_IsPending()) Temp_ErPoll();
 			if((b == BTN_UP || b == BTN_DOWN) && power_on &&
 			   !(settings.progMode & PROG_MODE_SCHEDULE) &&
 			   (ev == BTN_EVT_CLICK || ev == BTN_EVT_HOLD || ev == BTN_EVT_HOLD_REPEAT)) {
-					/* Dual-step adjust (owner spec): CLICK = 0.1 degC; the FIRST  */
-					/* HOLD step snaps to the 0.5 grid (23.2 -> 23.5), HOLD_REPEAT */
-					/* walks the grid (23.5 -> 24.0 ...). DOWN mirrors it.          */
-					int16_t d;
-					int16_t v;
-
-					if(ev == BTN_EVT_HOLD_REPEAT) {
-						d = (b == BTN_UP) ? 50 : -50;
-					}
-					else if(ev == BTN_EVT_HOLD) {
-						d = Led_SnapStep(settings.occupiedHeatingSetpoint,
-						                 (uint8_t)(b == BTN_UP), 50);
-					}
-					else {
-						d = (b == BTN_UP) ? 10 : -10;   /* CLICK: 0.1 degC        */
-					}
+					/* Uniform 0.5 degC step for every event (r02 behaviour).   */
+					/* The r0b glass has NO fractional digit - only the fixed     */
+					/* ".5" electrode - so a 0.1 step is invisible here: 5.5 ->    */
+					/* 5.6 draws identically and the tap looks dead. Network      */
+					/* values may still carry a 0.1 tail (23.4); the first local   */
+					/* step then moves the value by a whole visible 0.5.          */
+					int16_t d = (b == BTN_UP) ? 50 : -50;
+					int16_t v = settings.occupiedHeatingSetpoint + d;
 					v = settings.occupiedHeatingSetpoint + d;
 
 					if(v < settings.minHeatSetpointLimit) v = settings.minHeatSetpointLimit;
@@ -1061,6 +1123,21 @@ if(!Ota_IsPending()) Temp_ErPoll();
 				/* relay AND the digits), out when it goes stale. Gated on power_on so */
 				/* the dark OFF screens never show it.                                 */
 				Lcd_SymSet(SYM_SUNNY, (uint8_t)(power_on && ws_fresh));
+			}
+
+			/* Sensor error mask: publish it on a change, or once after a peer   */
+			/* restart/reconnect (the ZT3L keeps no mask across a reset, and     */
+			/* nothing repeats periodically - the reliable queue owns delivery). */
+			/* While the peer is absent the request stays armed, so the mask     */
+			/* goes out as soon as it comes back.                                */
+			if(!Link_PeerAlive()) {
+				Fault_RequestReport();
+			}
+			if((Fault_Changed() || Fault_ReportNeeded()) &&
+			   !Ota_IsPending() && Link_PeerAlive() &&
+			   Link_SendU16(LNK_CMD_FAULT, Fault_Mask())) {
+				Fault_ClearChanged();
+				Fault_ReportDone();
 			}
 
 			if(power_on) {

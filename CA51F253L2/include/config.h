@@ -29,10 +29,10 @@
 #endif
 
 /*** 1. Device identity (reported via LNK_CMD_INFO link handshake) ********************************/
-/* Model string is sent without a terminator; keep it <= 16 chars so the                          */
+/* Model string is sent without a terminator; keep it <= 23 chars so the                          */
 /* Info frame stays within LNK_INFO_MAX_LEN (see link_proto.h).                                   */
-#define DEVICE_MODEL        "osrctherm_r0b" /* name, revision suffix _rNN                         */
-#define APP_VERSION         0x102           /* firmware version, BCD u16 BE                       */
+#define DEVICE_MODEL       "OS_Thermostat_r0b" /* wire model name, copied into ZT3L Basic.modelId */
+#define APP_VERSION         0x103           /* firmware version, BCD u16 BE                       */
                                             /* (hi byte = major, lo byte = minor; 0x100 = v1.00)  */
 #define CHIP_ID             0x20A1          /* hardware chip ID (u16 BE), CACHIP                  */
                                             /* 0x20A1 = CA51F253L2; exact ID in flash 0x2B area   */
@@ -155,6 +155,14 @@
 /* stays visible. Phase lengths in 100 ms ticks (main-loop grid).               */
 #define TEMP_ER_TEMP_10MS_TICKS 500    /* temperature phase, 5.0 s              */
 #define TEMP_ER_WARN_10MS_TICKS 150    /* "Er" phase, 1.5 s                     */
+
+/* Recovery settling for a probe that comes back from OPEN/SHORT/TIMEOUT: the  */
+/* input capacitor recharges through the valid range, so a returning probe is  */
+/* ignored for this many seconds (mask and pipeline keep the last committed    */
+/* state, the E-code stays on screen). The error itself is applied IMMEDIATELY */
+/* - only the recovery waits, so the relay never keeps heating on a dead probe.*/
+/* A repeated invalid read restarts the countdown. Seconds.                    */
+#define TEMP_SETTLE_SECS      20
 
 /*** 8. NTC power (none: both dividers permanently powered from VDD) *****************/
 /* Owner-verified on this board: one end of BOTH probes (internal and external) is tied  */
